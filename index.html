@@ -30,7 +30,7 @@ button.danger{background:transparent;color:#c0392b;border:2px solid #c0392b}
 .chip.skip{background:#fdecc8;color:#7a4a05;border-color:#e8c36f}
 #cam{position:fixed;inset:0;background:#000;z-index:10;display:none;flex-direction:column}
 #cam video{flex:1;min-height:0;width:100%;object-fit:cover}
-#camtop{position:absolute;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 12px) 14px 14px;background:linear-gradient(#000c,#0000);color:#fff}
+#camtop{position:absolute;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 12px) 78px 14px 14px;background:linear-gradient(#000c,#0000);color:#fff}
 #camtop .p{font-size:14px;opacity:.85}#camtop .s{font-size:24px;font-weight:800}
 #frame{position:absolute;left:6%;right:6%;top:24%;bottom:30%;border:3px dashed #fffa;border-radius:14px;pointer-events:none}
 #camctl{position:absolute;bottom:0;left:0;right:0;padding:16px 16px calc(env(safe-area-inset-bottom) + 18px);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(#0000,#000c)}
@@ -266,7 +266,7 @@ async function oudDossier(){
 function cfg(){try{return JSON.parse(localStorage.getItem('cfg'))||{}}catch{return {}}}
 const cfgOk=()=>{const c=cfg();return /^\S+@\S+\.\S+$/.test(c.mail||'')&&!!c.naam&&!!c.graad};
 const signoff=()=>{const c=cfg();return `${c.naam||''}, ${c.graad||''}`};
-const mb=b=>(b/1048576).toFixed(b<10485760?1:0).replace('.',',')+' MB';
+const mb=b=>b<1048576?Math.max(1,Math.round(b/1024))+' kB':(b/1048576).toFixed(b<10485760?1:0).replace('.',',')+' MB';
 function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 20px);background:#14202e;color:#fff;padding:14px;border-radius:12px;z-index:50;text-align:center';document.body.appendChild(t)}
   t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',6000)}
 // ---------- Inspreken (microfoon) voor e-mailadres en GSM-nummer ----------
@@ -319,7 +319,7 @@ function locate(force){
 }
 // Eerste keuze bij elk nieuw dossier: verkeersongeval of verkeersinbreuk
 const typeNaam=()=>S.type==='inbreuk'?'Verkeersinbreuk':'Verkeersongeval';
-const VERSIE='9 okt 2026 · 22:59'; // wordt getoond onderaan, zodat je ziet welke versie je gsm gebruikt
+const VERSIE='27 nov 2026 · nacht'; // wordt getoond onderaan, zodat je ziet welke versie je gsm gebruikt
 let atStart=true; // bij het openen van de app altijd eerst het startscherm
 const dossierInhoud=()=>S.overview.length+S.damage.length+S.series.reduce((n,r)=>n+r.l.length,0)+S.partijen.reduce((n,p)=>n+p.photos.length+(p.veh||[]).length,0);
 // logo verkeersongeval: twee auto's die frontaal tegen elkaar botsen (zelf getekend, met schaduw en weerspiegeling)
@@ -711,8 +711,8 @@ function verzendScherm(z){
     catch(e){if(e.name!=='AbortError')alert('Delen lukte niet ('+(e.message||e.name)+').\n\nGebruik de knop "Bestanden bewaren op dit toestel".');return false}
   };
   const teken=()=>{
-    const st=$('#dos').scrollTop;
-    let h=`<h2 style="margin-top:16px">Verzenden</h2><div class="card"><p class="small" style="margin:0">Naar: <b>${esc(z.mail)}</b><br>Onderwerp: ${esc(z.subject)}<br>${stuks((A?bundel:los).length)} · ${mb(som(A?bundel:los))}</p></div>`;
+    const st=$('#dos').scrollTop,toon=A?bundel:B?los:(bundel||los);
+    let h=`<h2 style="margin-top:16px">Verzenden</h2><div class="card"><p class="small" style="margin:0">Naar: <b>${esc(z.mail)}</b><br>Onderwerp: ${esc(z.subject)}<br>${stuks(toon.length)} · ${mb(som(toon))}</p></div>`;
     if(navigator.onLine===false)h+='<div class="warn">⚠️ Je gsm heeft nu geen internet. Je kunt de mail klaarzetten; hij vertrekt pas als er weer verbinding is. Wis het dossier pas als de mail echt vertrokken is.</div>';
     const deelKnoppen=parts.map((f,i)=>`<button class="${klaar.has(i)?'sec done1':'ok'}" data-deel="${i}">${klaar.has(i)?'✓ ':'✉️ '}${parts.length>1?`Deel ${i+1} van ${parts.length}`:'Verzenden'} (${stuks(f.length)}, ${mb(som(f))})</button>`).join('');
     if(A){h+=`<button class="ok big" id="vzA">✉️ Verzenden</button>`;
@@ -726,7 +726,9 @@ function verzendScherm(z){
     $('#dosIn').innerHTML=h;dosShow();$('#dos').scrollTop=st;
     const a=$('#vzA');if(a)a.onclick=async()=>{if(await deel(bundel,z.subject,z.text))wisNaVerzenden()};
     document.querySelectorAll('[data-deel]').forEach(el=>el.onclick=async()=>{const i=+el.dataset.deel,n=parts.length;
-      if(await deel(parts[i],n>1?`${z.subject} (deel ${i+1} van ${n})`:z.subject,i===0?z.text:`${z.subject} (deel ${i+1} van ${n})`)){klaar.add(i);teken();if(klaar.size===n)wisNaVerzenden()}});
+      // alle delen houden hetzelfde onderwerp (= dezelfde map in OneDrive); het deelnummer staat in de tekst
+      const tekst=n>1?'Deel '+(i+1)+' van '+n+'\n\n'+(i===0?z.text:z.subject):z.text;
+      if(await deel(parts[i],z.subject,tekst)){klaar.add(i);teken();if(klaar.size===n)wisNaVerzenden()}});
     $('#vzC').onclick=()=>{ // bestanden bewaren + mailapp openen
       (bundel||los).forEach(f=>{const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click()});
       setTimeout(()=>{location.href=`mailto:${encodeURIComponent(z.mail)}?subject=${encodeURIComponent(z.subject)}&body=${encodeURIComponent(z.text+'\n\n(Voeg de bewaarde bestanden toe.)')}`},800);
@@ -788,7 +790,7 @@ function openDossier(skip){
   document.querySelectorAll('[data-delph]').forEach(el=>el.onclick=()=>{const[a,b]=el.dataset.delph.split('|');
     if(confirm(`Deze foto uit "${g[+a].t}" definitief verwijderen?`)){g[+a].l.splice(+b,1);save();render();openDossier(true)}});
   $('#dosClose').onclick=()=>{dosHide();render()};
-  $('#toPrev').onclick=openPreview;
+  $('#toPrev').onclick=startPreview; // eerst het PV-nummer (en bij een inbreuk de titel), dan de voorvertoning
 }
 // Bij een verkeersinbreuk eerst vragen of er een titel boven de foto's moet
 // Eerst het PV-nummer vragen (dat weet je pas op kantoor), dan bij een inbreuk de titel, dan de voorvertoning
