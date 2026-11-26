@@ -5,3 +5,6 @@ start.bat
 *.doc
 *.docx
 
+
+# nachtverslagen blijven lokaal (niet online)
+NACHTVERSLAG_*.md
