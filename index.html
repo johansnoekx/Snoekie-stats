@@ -954,6 +954,9 @@ $('#home').onclick=()=>{if(S.editCfg||!cfgOk())return;atStart=true;render()};
  // vraag de gsm om de opslag van deze app niet zomaar op te ruimen als het geheugen krap wordt
  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+addEventListener('offline',()=>toast('Geen internet. Foto’s nemen en bewaren blijft gewoon werken.'));
+// een onverwachte fout in de app zelf nooit stil laten voorbijgaan
+addEventListener('error',e=>{if(e.filename&&e.filename.startsWith(location.origin))toast('Er ging iets mis: '+e.message+'. Je foto’s zijn bewaard; sluit en open de app als het blijft haperen.')});
 </script>
 </body>
 </html>
