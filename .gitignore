@@ -8,3 +8,4 @@ start.bat
 
 # nachtverslagen blijven lokaal (niet online)
 NACHTVERSLAG_*.md
+exports/
