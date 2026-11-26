@@ -60,17 +60,17 @@ button.big{color:#fff;background:linear-gradient(135deg,#2f80ed,#0b2a4a);font-si
 .paper .sig{margin-top:30px;border-top:2px solid #0b2a4a;width:60%;padding-top:10px}.paper .sig p{margin:0 0 20px}.paper .sig .sn{font-weight:700;margin:0}
 /* startscherm: één groot scherm, de twee keuzes vullen samen de hele hoogte */
 main.start{padding:12px}
-.startgrid{display:grid;grid-template-rows:1fr 1fr;gap:12px;height:calc(100vh - 64px - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:calc(100dvh - 64px - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:360px}
+.startgrid{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr 1fr auto;gap:12px;height:calc(100vh - 64px - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:calc(100dvh - 64px - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:360px}
 #app button.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:100%;margin:0;padding:10px;background:var(--card);color:var(--ink);border:4px solid var(--pri);border-radius:22px;box-shadow:0 4px 14px #0002}
 /* tegel Verkeersongeval: echte foto als achtergrond, donkere balk onderaan voor de titel */
 #app button.tile.foto{background:linear-gradient(180deg,#0000 42%,#000c 100%),var(--bg,url(ongeval.jpg)) center 30%/cover no-repeat;border-color:#0b2a4a;justify-content:flex-end;padding-bottom:20px}
 #app button.tile.foto b{color:#fff;text-shadow:0 2px 8px #000}
-#app button.tile.foto .vrow{display:flex;align-items:center;justify-content:center;gap:clamp(14px,3.5vh,32px)}
-#app button.tile.foto .vrow img{height:clamp(46px,10.5vh,92px);width:auto;opacity:.88;filter:brightness(.74) saturate(.78) drop-shadow(0 4px 10px #000c)}
+#app button.tile.foto .vrow{display:flex;align-items:center;justify-content:center;gap:clamp(8px,3vw,32px);max-width:100%}
+#app button.tile.foto .vrow img{height:auto;max-height:clamp(46px,10.5vh,92px);width:auto;max-width:26%;min-width:0;opacity:.88;filter:brightness(.74) saturate(.78) drop-shadow(0 4px 10px #000c)}
 #app button.tile.foto span.vl{font-size:clamp(56px,13vh,120px);filter:drop-shadow(0 4px 10px #000c);margin-bottom:-2px}
 #app button.tile.foto:active b{color:#fff}
 #app button.tile:active{background:var(--pri);color:#fff}#app button.tile:active b{color:#fff}
-#app button.tile span{font-size:clamp(64px,16vh,150px);line-height:1}#app button.tile span svg{display:block;height:clamp(90px,24vh,210px);width:auto;max-width:88vw}#app button.tile b{font-size:clamp(26px,5.2vh,46px);color:var(--pri)}
+#app button.tile span{font-size:clamp(64px,16vh,150px);line-height:1}#app button.tile span svg{display:block;height:clamp(90px,24vh,210px);width:auto;max-width:88vw}#app button.tile b{font-size:clamp(22px,min(5.2vh,10vw),46px);color:var(--pri)}
 .whose{margin:14px 0 4px;font-size:19px;color:var(--ink)}.whose b{color:var(--pri)}
 .microw{display:flex;gap:8px;align-items:stretch}.microw input{flex:1;min-width:0}
 #app button.mic{width:58px;flex:none;margin:0;padding:0;font-size:24px;border-radius:10px}
@@ -224,8 +224,9 @@ const DB={
  // leest het dossier en hangt de foto's er weer aan
  async get(){
    const d=await this.open(),tx=d.transaction(['s','p']),a=tx.objectStore('s').get('state'),b=tx.objectStore('p').getAllKeys();
-   await txKlaar(tx);stored=new Set(b.result);
+   await txKlaar(tx);const alle=new Set(b.result);stored=new Set();
    const s=a.result;if(!s)return null;
+   allPhotos(s).forEach(x=>{if(x.id&&alle.has(x.id))stored.add(x.id)}); // enkel de foto's van het open dossier; die van dossiers in wacht blijven ongemoeid
    const ph=allPhotos(s).filter(x=>x.id&&!x.blob);
    if(ph.length){const t2=d.transaction('p'),o=t2.objectStore('p'),uit={};
      ph.forEach(x=>{const q=o.get(x.id);q.onsuccess=()=>{uit[x.id]=q.result}});await txKlaar(t2);
@@ -241,7 +242,12 @@ const DB={
    nieuw.forEach(x=>tx.objectStore('p').put(x.blob,x.id));weg.forEach(id=>tx.objectStore('p').delete(id));
    tx.objectStore('s').put(lightState(),'state');
    await txKlaar(tx);nieuw.forEach(x=>stored.add(x.id));weg.forEach(id=>stored.delete(id))},
- async wis(){const d=await this.open(),tx=d.transaction(['s','p'],'readwrite');tx.objectStore('s').clear();tx.objectStore('p').clear();await txKlaar(tx);stored.clear()},
+ // wist enkel het open dossier en zijn foto's
+ async wis(){const d=await this.open(),tx=d.transaction(['s','p'],'readwrite');tx.objectStore('s').delete('state');stored.forEach(id=>tx.objectStore('p').delete(id));await txKlaar(tx);stored=new Set()},
+ // dossiers in wacht: zelfde opslag, onder een eigen sleutel (w:tijdstip); de foto's blijven gewoon staan
+ async lijst(){const d=await this.open(),tx=d.transaction('s'),uit=[];tx.objectStore('s').openCursor().onsuccess=e=>{const c=e.target.result;if(c){if(String(c.key).startsWith('w:'))uit.push({key:c.key,s:c.value});c.continue()}};await txKlaar(tx);return uit},
+ async parkeer(){const d=await this.open(),tx=d.transaction('s','readwrite'),o=tx.objectStore('s');o.put(lightState(),'w:'+Date.now());o.delete('state');await txKlaar(tx);stored=new Set()},
+ async haal(key){const d=await this.open(),tx=d.transaction('s','readwrite'),o=tx.objectStore('s'),q=o.get(key);q.onsuccess=()=>{if(q.result){o.put(q.result,'state');o.delete(key)}};await txKlaar(tx)},
  // wissen komt in dezelfde rij als bewaren, zodat een late bewaring het gewiste dossier niet terugzet
  clear(){const j=saveChain.then(()=>this.wis()).then(()=>{opslagFout='';alarm()},e=>{alert('Het dossier kon niet uit de opslag gewist worden: '+(e&&e.message||e))});saveChain=j;return j}};
 // Dossier van de vorige versie van de app (alles in één record in de databank "vaststelling") overnemen
@@ -356,12 +362,13 @@ function renderStart(){
   $('#app').classList.add('start');
   $('#app').innerHTML=`<div class="startgrid">
    <button class="tile foto" data-type="ongeval" style="--bg:url(ongeval.jpg)">${band('ongeval')}<b>Verkeersongeval</b></button>
-   <button class="tile foto" data-type="inbreuk" style="--bg:url(inbreuk.jpg)">${band('inbreuk')}<div class="vrow"><img src="c39.svg" alt="C39 inhaalverbod voor vrachtwagens"><span class="vl">🚦</span><img src="c1.svg" alt="C1 verboden toegang"></div><b>Verkeersinbreuk</b></button></div>`;
+   <button class="tile foto" data-type="inbreuk" style="--bg:url(inbreuk.jpg)">${band('inbreuk')}<div class="vrow"><img src="c39.svg" alt="C39 inhaalverbod voor vrachtwagens"><span class="vl">🚦</span><img src="c1.svg" alt="C1 verboden toegang"></div><b>Verkeersinbreuk</b></button>${wacht.length?`<button class="sec" id="wachtBtn" style="margin:0;font-size:18px">📂 Dossiers in wacht (${wacht.length})</button>`:''}</div>`;
+  const wb=$('#wachtBtn');if(wb)wb.onclick=wachtScherm;
   document.querySelectorAll('[data-type]').forEach(el=>el.onclick=async()=>{
     const t=el.dataset.type;
     if(lopend&&S.type===t){atStart=false;render();return} // zelfde soort: gewoon verder met het lopende dossier
-    if(lopend){ if(!confirm(`Er loopt nog een dossier (${typeNaam()}, ${n} foto${n===1?'':"'s"}).\n\nOK = dat dossier WISSEN en een nieuw dossier starten.\nAnnuleren = het lopende dossier houden.`))return;
-      await DB.clear()}
+    if(lopend){ if(!confirm(`Er loopt nog een dossier (${typeNaam()}, ${n} foto${n===1?'':"'s"}).\n\nOK = dat dossier in wacht zetten (het blijft bewaard) en een nieuw dossier starten.\nAnnuleren = terug.`))return;
+      if(!(await inWacht()))return}
     S=fresh(); // nieuw dossier: nieuwe starttijd, plaats opnieuw bepalen
     S.type=t;
     S.partijen=Array.from({length:t==='inbreuk'?1:2},()=>({email:'',photos:[],skipped:[],pass:0,veh:[]}));
@@ -397,6 +404,30 @@ const fresh=()=>({sel:-2,series:[],overview:[],damage:[],plaats:'',start:new Dat
 // Bewaren: altijd na elkaar (nooit twee tegelijk); een fout wordt bovenaan in het rood getoond, nooit stil ingeslikt
 const save=()=>{const j=saveChain.then(()=>DB.put()).then(()=>{if(opslagFout){opslagFout='';alarm()}return true},e=>{opslagMelding(e);return false});saveChain=j;return j};
 const maakNormaal=s=>{delete s.scene;s.editCfg=false;s.overview=s.overview||[];s.damage=s.damage||[];s.series=s.series||[];s.partijen.forEach(p=>{p.photos=p.photos||[];p.veh=p.veh||[];p.skipped=p.skipped||[]});s.mode=s.mode||'doc';return s};
+const inRij=fn=>{const j=saveChain.then(fn);saveChain=j.catch(()=>{});return j};
+// ---------- Dossiers in wacht: een tweede vaststelling beginnen zonder de eerste te verliezen ----------
+let wacht=[];
+async function telWacht(){try{wacht=await inRij(()=>DB.lijst())}catch{wacht=[]}}
+async function inWacht(){ // het open dossier opzij zetten; het blijft volledig bewaard
+  if(dossierLeeg())return true;
+  if(!(await save())){alert('Het dossier kon niet bewaard worden. Het blijft open staan.');return false}
+  try{await inRij(()=>DB.parkeer())}catch(e){alert('In wacht zetten is mislukt: '+(e&&e.message||e));return false}
+  S=maakNormaal(fresh());await telWacht();return true;
+}
+async function uitWacht(key){
+  if(!(await inWacht()))return; // het open dossier gaat eerst zelf in wacht
+  try{await inRij(()=>DB.haal(key));S=maakNormaal((await inRij(()=>DB.get()))||fresh())}catch(e){alert('Openen is mislukt: '+(e&&e.message||e));S=maakNormaal(fresh())}
+  await telWacht();atStart=false;dosHide();render();
+}
+function wachtScherm(){
+  let h='<h2 style="margin-top:16px">Dossiers in wacht</h2><p class="small">Deze dossiers staan veilig bewaard op deze gsm. Open er een om verder te werken of om het te verzenden.</p>';
+  wacht.forEach((w,i)=>{const q=w.s,n=allPhotos(q).length,d=new Date(q.start);
+    h+=`<div class="card"><h2>${q.type==='inbreuk'?'Verkeersinbreuk':'Verkeersongeval'}</h2><p class="small" style="margin:0">${d.toLocaleDateString('nl-BE')} om ${d.toLocaleTimeString('nl-BE',{hour:'2-digit',minute:'2-digit'})}${q.plaats?' · '+esc(q.plaats):''}<br>${n} foto${n===1?'':"'s"}${q.pv?' · PV '+esc(q.pv):''}</p><button class="ok" data-uit="${i}">Openen</button></div>`});
+  h+='<button class="sec" id="wTerug">Terug</button>';
+  $('#dosIn').innerHTML=h;dosShow();$('#dos').scrollTop=0;
+  document.querySelectorAll('[data-uit]').forEach(el=>el.onclick=()=>{el.disabled=true;uitWacht(wacht[+el.dataset.uit].key)});
+  $('#wTerug').onclick=()=>dosHide();
+}
 const partijLeeg=p=>!p.photos.length&&!(p.veh||[]).length&&!p.email&&!p.gsm&&!p.data;
 const dossierLeeg=()=>!dossierInhoud()&&S.partijen.every(partijLeeg)&&!(S.notities||'').trim()&&!(S.gebeurd||'').trim();
 const $=s=>document.querySelector(s);
@@ -441,6 +472,7 @@ function render(){
   });
   h+=`${groups().length?`<button class="sec" data-gal>🖼 Foto's bekijken, titels geven of wissen</button><button class="big" data-dos>👁 Voorvertoning fotodossier</button>`:''}   <button class="ok" id="send">✉️ Alles verzenden naar werkmailbox</button>
    <p class="small">Foto's blijven in de app (niet in je galerij) en worden gewist na verzenden.</p>
+   <button class="sec" id="park" style="margin-top:28px">📂 Dit dossier in wacht zetten en een nieuw starten</button>
    <button class="danger" id="reset" style="margin-top:56px;margin-bottom:24px">Dossier wissen</button>`;
   $('#app').innerHTML=h;
   $('#plaats').oninput=e=>{S.plaats=e.target.value;$('#dossierLabel').textContent=S.plaats;save()};
@@ -473,6 +505,7 @@ function render(){
   document.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{const i=+el.dataset.del,p=S.partijen[i],nf=p.photos.length+p.veh.length;if(confirm(`${pname(i)} wissen${nf?` met ${nf} foto${nf===1?'':"'s"}`:''} en alle ingevulde gegevens?\n\nDit kan niet ongedaan gemaakt worden.`)){S.partijen.splice(i,1);S.sel=0;save();render()}});
   const addP=$('#addP');if(addP)addP.onclick=()=>{S.partijen.push({email:'',photos:[],skipped:[],pass:0,veh:[]});S.sel=S.partijen.length-1;save();render()};
   $('#send').onclick=()=>send();
+  $('#park').onclick=async()=>{if(dossierLeeg()){atStart=true;render();return}if(await inWacht()){atStart=true;render();toast('Het dossier staat in wacht. Je vindt het terug op het startscherm.')}};
   $('#reset').onclick=async()=>{const nf=dossierInhoud();if(confirm(`Dit hele dossier wissen (${nf} foto${nf===1?'':"'s"} en alle gegevens)?\n\nDit kan niet ongedaan gemaakt worden.`)){await DB.clear();S=fresh();atStart=true;render()}};
 }
 
@@ -797,7 +830,7 @@ const TPL={W:215.9,L:25,Wc:165.9,frameH:97,gap:6}; // Letter; tekstbreedte 16,6 
 function buildFrames(g){
   const frames=[];let num=0;
   for(const x of g)for(const r of runs(x.l)){
-    const label=r.t||(S.type==='inbreuk'?(S.dossTitle||'').trim():x.t),its=r.items;let i=0,first=true; // inbreuk zonder fototitel: de titel van het dossier, anders enkel het nummer
+    const label=r.t||(S.type==='inbreuk'?'':x.t),its=r.items;let i=0,first=true; // inbreuk zonder fototitel: enkel het nummer (de titel van het dossier staat al bovenaan)
     while(i<its.length){
       const row=[its[i]];if(its[i].a<1&&i+1<its.length&&its[i+1].a<1)row.push(its[i+1]);
       i+=row.length;const a=num+1,b=num+row.length;num=b;
@@ -950,6 +983,7 @@ $('#home').onclick=()=>{if(S.editCfg||!cfgOk())return;atStart=true;render()};
  S=maakNormaal(S||fresh());
  // leeg dossier = opnieuw beginnen met de keuze ongeval of inbreuk
  if(dossierLeeg())S.type=null;
+ await telWacht();
  render();alarm();
  // vraag de gsm om de opslag van deze app niet zomaar op te ruimen als het geheugen krap wordt
  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
